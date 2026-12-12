@@ -142,6 +142,36 @@ Option D
     )
     assert b"OneWord" in appearance_stream.get_data()
 
+@pytest.mark.parametrize("font_name", ["Helvetica", "Times-Roman", "Courier"])
+@pytest.mark.parametrize("border_width", [0, 1, 2])
+def test_multiline_autosize_fits_font_height(font_name: str, border_width: int) -> None:
+    """Auto-sized multiline text fits above the bottom border, including descenders (#4627)."""
+    font = Font.from_core_font_name(font_name)
+    appearance = TextStreamAppearance(
+        layout=BaseStreamConfig(
+            rectangle=RectangleObject((0, 0, 300, 60)), border_width=border_width, border_color=DeviceGray()
+        ),
+        text=("The quick brown fox jumps over the lazy dog, gypsy. " * 5)[:250],
+        font=font,
+        font_resource=font.as_font_resource(),
+        is_multiline=True,
+    )
+    font_size = baseline = 0.0
+    baselines = []
+    for operands, operator in ContentStream(appearance, None).operations:
+        if operator == b"Tf":
+            font_size = float(operands[1])
+        elif operator == b"Td":
+            baseline += float(operands[1])
+        elif operator == b"Tj":
+            baselines.append(baseline)
+
+    assert len(baselines) > 1
+    assert font_size > 4
+    assert min(baselines) + font.font_descriptor.bbox[1] * font_size / 1000 >= border_width - 0.001
+    assert max(baselines) + font.font_descriptor.bbox[3] * font_size / 1000 <= 60 - border_width + 0.001
+
+
 @pytest.mark.skipif(
     not HAS_RTL_SUPPORT or not HAS_FONTTOOLS,
     reason="Requires arabic-reshaper, python-bidi and fontTools"
